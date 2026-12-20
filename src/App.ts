@@ -72,7 +72,7 @@ import { connectOrbitalLookupMap } from '@/services/orbital/lookup-host';
 import { overlayHistory, type OverlayId } from '@/utils/overlay-history';
 import type { ParsedMapUrlState } from '@/utils';
 import { markLcpDebug } from '@/utils/lcp-debug';
-import { safeStorageGet, safeStorageSet, safeStorageSetChecked, safeStorageRemoveChecked } from '@/utils/safe-storage';
+import { safeStorageGet, safeStorageSet, safeStorageSetChecked, safeStorageRemove, safeStorageRemoveChecked } from '@/utils/safe-storage';
 import type { ServiceStatusPanel } from '@/components/ServiceStatusPanel';
 import type { MonitorPanel } from '@/components/MonitorPanel';
 import type { StablecoinPanel } from '@/components/StablecoinPanel';
@@ -1502,6 +1502,18 @@ export class App {
     }
     if (!CYBER_LAYER_ENABLED) {
       mapLayers.cyberThreats = false;
+    }
+    // A damaged or hand-edited backup can leave a non-list under the disabled
+    // feeds key, and every read below feeds it to `new Set(...)`, which throws
+    // on a non-iterable before the dashboard can start. Drop the bad value and
+    // let the migrations and defaults rebuild it (#12725).
+    const storedDisabledFeeds = safeStorageGet(STORAGE_KEYS.disabledFeeds);
+    if (storedDisabledFeeds !== null) {
+      let disabledFeeds: unknown;
+      try { disabledFeeds = JSON.parse(storedDisabledFeeds); } catch { disabledFeeds = null; }
+      if (!Array.isArray(disabledFeeds) || !disabledFeeds.every(name => typeof name === 'string')) {
+        safeStorageRemove(STORAGE_KEYS.disabledFeeds);
+      }
     }
     let sessionDisabledSources: string[] | undefined = currentVariant === 'full' && !storageAvailable
       ? computeDefaultDisabledSources(this.currentSourceCapLanguage())

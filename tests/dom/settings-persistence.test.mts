@@ -46,6 +46,28 @@ describe('settings file import', () => {
     expect(snapshot()).toEqual(before);
   });
 
+  it.each(['{}', '5', 'true', '"nope"', '[1]', '["a", 1]', 'not JSON'])(
+    'rejects a disabled feeds value that is not a list of names: %s',
+    async value => {
+      const before = snapshot();
+      await expect(importSettings(file({ 'worldmonitor-disabled-feeds': value }))).rejects.toThrow();
+      expect(snapshot()).toEqual(before);
+    },
+  );
+
+  it('rejects a malformed per-variant disabled feeds value', async () => {
+    const before = snapshot();
+    await expect(importSettings(file({ 'worldmonitor-disabled-feeds-tech': '{}' }))).rejects.toThrow();
+    expect(snapshot()).toEqual(before);
+  });
+
+  it('imports a disabled feeds list of source names', async () => {
+    const feeds = ['source-a', 'source-b'];
+    await expect(importSettings(file({ 'worldmonitor-disabled-feeds': JSON.stringify(feeds) })))
+      .resolves.toEqual({ success: true, keysImported: 1 });
+    expect(JSON.parse(localStorage.getItem('worldmonitor-disabled-feeds')!)).toEqual(feeds);
+  });
+
   it('round trips real exports including legacy optional fields and variant prefixes', async () => {
     localStorage.setItem('worldmonitor-monitors', JSON.stringify([monitor, { ...monitor, id: 'geo', name: 'Energy', lat: 25, lon: 55, futureField: true }]));
     localStorage.setItem('worldmonitor-panels-tech', '{"future-panel":{"enabled":true}}');

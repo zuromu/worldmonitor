@@ -51,9 +51,16 @@ function tabStoreKeyFamily(key: string): TabStoreKeyFamily | null {
   return (TAB_STORE_KEY_RE.exec(key)?.[1] as TabStoreKeyFamily | undefined) ?? null;
 }
 
+const DISABLED_FEEDS_VARIANT_KEY_RE = /^worldmonitor-disabled-feeds-(?:full|tech|finance|commodity|energy|happy)$/;
+
+function isDisabledFeedsKey(key: string): boolean {
+  return key === 'worldmonitor-disabled-feeds' || DISABLED_FEEDS_VARIANT_KEY_RE.test(key);
+}
+
 function isSettingsKey(key: string): boolean {
   return SETTINGS_KEYS.includes(key)
-    || /^(?:worldmonitor-panels|worldmonitor-layers|worldmonitor-disabled-feeds)-(?:full|tech|finance|commodity|energy|happy)$/.test(key)
+    || /^(?:worldmonitor-panels|worldmonitor-layers)-(?:full|tech|finance|commodity|energy|happy)$/.test(key)
+    || isDisabledFeedsKey(key)
     || tabStoreKeyFamily(key) !== null;
 }
 
@@ -99,6 +106,13 @@ function validateSetting(key: string, raw: string, policies: {
   if (key === 'worldmonitor-theme' && !['auto', 'dark', 'light'].includes(raw)) invalid();
   if (key === 'wm-map-provider' && !Object.prototype.hasOwnProperty.call(MAP_THEME_OPTIONS, raw)) invalid();
   if (key === 'wm-stream-quality' && !STREAM_QUALITY_OPTIONS.some(option => option.value === raw)) invalid();
+  if (isDisabledFeedsKey(key)) {
+    // Startup turns this value into a `Set`, so a stored non-list stops the
+    // dashboard from loading and a list of non-strings pollutes it.
+    let feeds: unknown;
+    try { feeds = JSON.parse(raw); } catch { feeds = null; }
+    if (!Array.isArray(feeds) || !feeds.every(name => typeof name === 'string')) invalid();
+  }
   if (key.startsWith('wm-map-theme:')) {
     const provider = key.slice('wm-map-theme:'.length) as keyof typeof MAP_THEME_OPTIONS;
     if (!MAP_THEME_OPTIONS[provider]?.some(option => option.value === raw)) invalid();
