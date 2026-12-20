@@ -252,6 +252,14 @@ describe('English i18n shell split', () => {
       'components.webcams.previewStatus',
       'components.webcams.play',
       'dashboardTabs.defaultName',
+      // The dashboard tab bar's focus button (text and title, active or not)
+      // and the map layer control's disclosure label are drawn on first paint,
+      // so they must be in the shell or they flash as raw keys on a slow load
+      // (#12730).
+      'focus.tabButton',
+      'focus.tabButtonTitle',
+      'focus.tabButtonTitleActive',
+      'components.deckgl.layersTitle',
       // Body-mounted breaking-news live region is constructed during Phase 2,
       // before the full English chunk is guaranteed, and the healer does not
       // walk document.body overlays.
