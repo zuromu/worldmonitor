@@ -395,3 +395,42 @@ test('fails closed before Nominatim when provider limiter storage errors', async
   assert.equal(res.headers.get('X-RateLimit-Mode'), 'degraded');
   assert.equal(nominatimCalls(calls).length, 0);
 });
+
+for (const [label, cacheReply] of [
+  ['invalid Upstash JSON', () => new Response('not json', {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  })],
+  ['null Upstash JSON', () => new Response('null', {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  })],
+  ['a failed Upstash fetch', () => {
+    throw new Error('synthetic cache transport failure');
+  }],
+]) {
+  test(`treats ${label} as a cache error and falls through to the rate-limited provider`, async () => {
+    const calls = spyFetch((url, init) => {
+      if (url.includes('/get/')) return cacheReply();
+      if (readLimiterWire(init)) return allowLimiter(init);
+      if (url.endsWith('/pipeline')) return new Response(JSON.stringify([{ result: 'OK' }]), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      });
+      return new Response(JSON.stringify({
+        address: { country: 'United States', country_code: 'us' },
+        display_name: 'New York, United States',
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    const { ctx, waited } = makeCtx();
+
+    const res = await handler(makeRequest('lat=40.7&lon=-74.0', uniqueCallerIp()), ctx);
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      country: 'United States',
+      code: 'US',
+      displayName: 'New York, United States',
+      error: '',
+    });
+    assert.equal(nominatimCalls(calls).length, 1, 'a cache read failure must not block the provider lookup');
+    await Promise.all(waited);
+  });
+}
